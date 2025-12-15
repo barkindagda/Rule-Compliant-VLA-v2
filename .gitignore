@@ -1,16 +1,32 @@
-#checkpoints 
-Qwen3VL/qwen-vl-finetune/checkpoints
+# =======================
+# Checkpoints / model weights
+# =======================
+Qwen3VL/qwen-vl-finetune/checkpoints/
+*.safetensors
+*.bin
+*.pt
+*.pth
 
-#Raw data
-CARLA_Data
+# =======================
+# Raw data
+# =======================
+CARLA_Data/
+collected_data/
 
+# =======================
+# Temporary / generated files
+# =======================
+*_temp.json
 
-# Cache files
+# =======================
+# Python cache
+# =======================
 __pycache__/
 *.pyc
 
-
+# =======================
 # Environment files
+# =======================
 .env
 venv/
 .venv/
