@@ -35,7 +35,7 @@ from trainer import replace_qwen2_vl_attention_class
 # =================================================================
 try:
     # Try importing your custom class from the file in the root directory
-    from modeling_qwen3_vla import Qwen3VLA
+    from qwenvl.model.modeling_qwen3_vla import Qwen3VLA
     print("✅ Custom Qwen3VLA architecture imported successfully.")
 except ImportError:
     print("⚠️ WARNING: modeling_qwen3_vla.py not found. Falling back to standard Qwen2VL.")

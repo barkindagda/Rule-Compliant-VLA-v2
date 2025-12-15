@@ -16754,10 +16754,10 @@
       "epoch": 3.0,
       "step": 2379,
       "total_flos": 7.338047605152154e+17,
-      "train_loss": 0.17809502613198713,
-      "train_runtime": 19916.8304,
-      "train_samples_per_second": 3.82,
-      "train_steps_per_second": 0.119
+      "train_loss": 0.0,
+      "train_runtime": 0.1601,
+      "train_samples_per_second": 475313.096,
+      "train_steps_per_second": 14862.32
     }
   ],
   "logging_steps": 1.0,

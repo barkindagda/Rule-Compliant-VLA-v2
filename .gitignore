@@ -1,0 +1,16 @@
+#checkpoints 
+Qwen3VL/qwen-vl-finetune/checkpoints
+
+#Raw data
+CARLA_Data
+
+
+# Cache files
+__pycache__/
+*.pyc
+
+
+# Environment files
+.env
+venv/
+.venv/

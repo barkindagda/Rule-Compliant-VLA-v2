@@ -11,7 +11,7 @@ os.environ["TORCH_CUDA_ARCH_LIST"] = "9.0+PTX"
 os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 MODEL_PATH = "Qwen/Qwen3-VL-2B-Instruct" 
-SOURCE_DATASET = "qwen_vla_dataset.json"
+SOURCE_DATASET = "qwenvl/train/data_files/qwen_vla_dataset.json"
 OUTPUT_DIR = "./checkpoints/vla_pilot_run"
 
 # [OPTIMIZATION]
@@ -104,7 +104,7 @@ def launch_training():
         
         "--do_train=True",
         "--do_eval=True",
-        
+    
         f"--save_strategy={SAVE_STRATEGY}",
         f"--eval_strategy={EVAL_STRATEGY}",
         f"--eval_steps={EVAL_STEPS}",
@@ -137,8 +137,9 @@ def launch_training():
         "--lora_dropout=0.05",
         
         "--logging_steps=1",
-        
-        # [CRITICAL] Enable Tensorboard Logging
+
+        "--num_train_epochs=4",
+ 
         "--report_to=tensorboard", 
     ]
 

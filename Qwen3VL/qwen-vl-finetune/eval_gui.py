@@ -9,7 +9,7 @@ import re
 sys.path.append(os.getcwd())
 
 from transformers import AutoProcessor, AutoTokenizer
-from modeling_qwen3_vla import Qwen3VLA
+from qwenvl.model.modeling_qwen3_vla import Qwen3VLA
 from peft import PeftModel
 from PIL import Image
 
@@ -25,9 +25,9 @@ BASE_MODEL = "Qwen/Qwen3-VL-2B-Instruct"
 CHECKPOINT = "./checkpoints/vla_pilot_run/checkpoint-2200" 
 
 # Target Data
-DATASET_JSON = "qwen_vla_dataset_docker.json"
+DATASET_JSON = "qwenvl/train/data_files/qwen_vla_dataset_docker.json"
 # The image you want to test (must exist in the JSON)
-IMAGE_PATH = "/workspace/CARLA_Data/collected_data/Town03/2025_11_22_23_18_28/images/000061.png"
+IMAGE_PATH = "/workspace/CARLA_Data/collected_data/Town03/2025_11_22_23_18_28/images/000003.png"
 
 # ---------------- HELPER: DYNAMIC DATA LOADER ----------------
 def load_sample_data(image_path, json_path):
