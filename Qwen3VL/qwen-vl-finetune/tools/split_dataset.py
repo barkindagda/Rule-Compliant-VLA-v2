@@ -4,10 +4,10 @@ import random
 from pathlib import Path
 
 # Configuration
-INPUT_FILE = "../qwen_vla_dataset.json" # Relative to tools/ folder
-TRAIN_RATIO = 0.85
+INPUT_FILE = "../sft_dataset_corrected.json" # Relative to tools/ folder
+TRAIN_RATIO = 0.7
 VAL_RATIO = 0.10
-TEST_RATIO = 0.05
+TEST_RATIO = 0.1
 SEED = 42
 
 def split_data():

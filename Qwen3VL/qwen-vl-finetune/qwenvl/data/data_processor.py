@@ -47,7 +47,6 @@ def update_processor_pixels(processor, data_args):
 
     # --- Image Processor ---
     ip = processor.image_processor
-    # Detailed logging removed for brevity, keeping logic
     if hasattr(ip, "min_pixels") and hasattr(ip, "max_pixels"):
         ip.min_pixels = data_args.min_pixels
         ip.max_pixels = data_args.max_pixels
@@ -92,17 +91,39 @@ def _build_messages(item: Dict[str, Any], base_path: Path) -> List[Dict[str, Any
     messages = []
     conversations = item["conversations"]
     
-    # [CRITICAL] VLA Logic: Check for action labels
+    # [VLA] Check for action labels availability
     has_actions = "action_labels" in item
 
     for i, turn in enumerate(conversations):
         role = "user" if turn["from"] == "human" else "assistant"
         text: str = turn["value"]
 
-        # [CRITICAL] VLA Logic: Inject <ACT_TOKEN> 
-        if has_actions and role == "assistant" and i == len(conversations) - 1:
-            if ACT_TOKEN not in text: 
-                text += f" {ACT_TOKEN}"
+        # =========================================================
+        # [VLA] CHAIN-OF-THOUGHT (CoT) LOGIC
+        # Goal: Flip data so Reasoning comes BEFORE Action.
+        # Original: <action>...</action> <text>Reasoning</text>
+        # New:      <text>Reasoning</text> <action> <ACT_TOKEN>
+        # =========================================================
+        if has_actions and role == "assistant":
+            # Regex to capture the action block and the text block
+            # re.DOTALL ensures '.' matches newlines
+            pattern = r"(<action>.*?</action>)\s*(<text>.*?</text>)"
+            match = re.search(pattern, text, flags=re.DOTALL)
+            
+            if match:
+                # Found structure! Flip it.
+                # action_part = match.group(1) # Unused in text, we replace with token
+                text_part = match.group(2)   # The reasoning JSON
+                
+                # Construct new text: Reasoning First -> Action Token Last
+                # We remove the closing </action> so <ACT_TOKEN> is the very last token
+                text = f"{text_part}\n<action> {ACT_TOKEN}"
+            
+            # Fallback: If structure not found (or if it's a simple turn), 
+            # just ensure token exists at the end
+            elif i == len(conversations) - 1:
+                if ACT_TOKEN not in text: 
+                    text += f" {ACT_TOKEN}"
 
         if role == "user":
             content = []
@@ -163,11 +184,27 @@ def preprocess_qwen_visual(sources, processor) -> Dict:
     full_result["labels"] = labels
     full_result["input_ids"] = input_ids
 
-    # [CRITICAL] VLA Logic: Extract Labels
+    # [VLA] Extract Action Labels & Masks
     if "action_labels" in source:
+        # Load Labels - Handle nested list format [[throttle, steer], ...]
+        # The dataset contains a sequence of actions, we take the first one
+        action_labels = source["action_labels"]
+        if isinstance(action_labels, list) and len(action_labels) > 0:
+            # If nested list, take the first action
+            if isinstance(action_labels[0], (list, tuple)):
+                action_labels = action_labels[0]
+        
         full_result["action_labels"] = torch.tensor(
-            source["action_labels"], dtype=torch.float32
+            action_labels, dtype=torch.float32
         )
+        # Create Mask (1.0 for valid action data, 0.0 for pure text data)
+        # Use 1D tensor to ensure proper stacking in collator
+        full_result["action_mask"] = torch.tensor([1.0], dtype=torch.float32)
+    else:
+        # Dummy data for non-action samples to prevent crash
+        full_result["action_labels"] = torch.tensor([0.0, 0.0], dtype=torch.float32)
+        # Use 1D tensor to match the valid-sample shape
+        full_result["action_mask"] = torch.tensor([0.0], dtype=torch.float32)
 
     return full_result
 
@@ -178,7 +215,7 @@ class LazySupervisedDataset(Dataset):
     def __init__(self, processor, data_args, custom_data_path=None):
         super(LazySupervisedDataset, self).__init__()
 
-        # [CRITICAL UPDATE] Support loading specific Train vs Val files
+        # [VLA] Support loading specific Train vs Val files directly
         if custom_data_path:
             rank0_print(f"Loading direct data file: {custom_data_path}")
             dataset_list = [{
@@ -262,7 +299,7 @@ class LazySupervisedDataset(Dataset):
 
     @property
     def pre_calculated_length(self):
-        if "num_tokens" in self.list_data_dict[0]:
+        if len(self.list_data_dict) > 0 and "num_tokens" in self.list_data_dict[0]:
             return np.array([sample["num_tokens"] for sample in self.list_data_dict])
         return np.array([1] * len(self.list_data_dict))
 
@@ -285,8 +322,7 @@ class LazySupervisedDataset(Dataset):
         data_dict = preprocess_qwen_visual(sources, self.processor)
         seq_len = data_dict["input_ids"][0].size(0)
         
-        # [CRITICAL FIX] Boolean ambiguity fix
-        # Ensure we check 'is not None' before treating it as boolean
+        # Robust Grid handling
         grid_thw = data_dict.get("image_grid_thw")
         if grid_thw is not None:
              if isinstance(grid_thw, torch.Tensor) or not isinstance(grid_thw, Sequence):
@@ -332,10 +368,13 @@ class LazySupervisedDataset(Dataset):
             "attention_mask": attention_mask if attention_mask else None,
         }
 
-        # [CRITICAL] VLA Logic: Pack Action Labels
+        # [VLA] Robust Packing for Actions & Masks
         if any("action_labels" in d for d in data_list):
             new_data_dict["action_labels"] = torch.cat(
-                [d["action_labels"].unsqueeze(0) for d in data_list if "action_labels" in d], dim=0
+                [d["action_labels"].unsqueeze(0) if d["action_labels"].dim()==1 else d["action_labels"] for d in data_list], dim=0
+            )
+            new_data_dict["action_mask"] = torch.cat(
+                [d["action_mask"].unsqueeze(0) if d["action_mask"].dim()==0 else d["action_mask"] for d in data_list], dim=0
             )
 
         if any("pixel_values" in d for d in data_list):
@@ -392,9 +431,11 @@ class DataCollatorForSupervisedDataset(object):
 
         batch["position_ids"] = position_ids
 
-        # [CRITICAL] VLA Logic: Collator Stack
+        # [VLA] Robust Collator Stack for Actions & Masks
         if len(instances) > 0 and "action_labels" in instances[0]:
             batch["action_labels"] = torch.stack([instance["action_labels"] for instance in instances])
+            # Stack masks and squeeze the extra dimension from individual 1D masks
+            batch["action_mask"] = torch.stack([instance["action_mask"].squeeze() for instance in instances])
             
         return batch
 
@@ -425,10 +466,13 @@ class FlattenedDataCollatorForSupervisedDataset(DataCollatorForSupervisedDataset
             batch["video_grid_thw"] = torch.cat([instance["video_grid_thw"] for instance in instances if "video_grid_thw" in instance], dim=0)
         else: batch["pixel_values_videos"] = None; batch["video_grid_thw"] = None
         
-        # [CRITICAL] VLA Logic: Flattened Collator Cat
+        # [VLA] Flattened Collator Cat
         if len(instances) > 0 and "action_labels" in instances[0]:
             action_labels = [instance["action_labels"] for instance in instances]
             batch["action_labels"] = torch.cat([al.unsqueeze(0) if al.dim() == 1 else al for al in action_labels], dim=0)
+            
+            action_masks = [instance["action_mask"] for instance in instances]
+            batch["action_mask"] = torch.cat([am.unsqueeze(0) if am.dim() == 0 else am for am in action_masks], dim=0)
 
         return batch
 
@@ -436,14 +480,14 @@ class FlattenedDataCollatorForSupervisedDataset(DataCollatorForSupervisedDataset
 def make_supervised_data_module(processor, data_args) -> Dict:
     """Make dataset and collator for supervised fine-tuning."""
     
-    # [CRITICAL UPDATE] Logic to handle Train AND Validation separately
+    # [VLA] Dual Dataset Loading (Train/Eval)
     train_path = getattr(data_args, "data_path", None)
     eval_path = getattr(data_args, "eval_data_path", None)
     
-    # Create Train Dataset (using custom path if provided)
+    # 1. Train Dataset (Prefer specific path if given, else registry)
     train_dataset = LazySupervisedDataset(processor, data_args=data_args, custom_data_path=train_path)
     
-    # Create Eval Dataset (if path provided)
+    # 2. Eval Dataset (Only if path provided)
     eval_dataset = None
     if eval_path:
         rank0_print(f"Validation data detected: {eval_path}")

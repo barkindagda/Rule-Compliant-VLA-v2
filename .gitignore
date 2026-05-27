@@ -30,3 +30,26 @@ __pycache__/
 .env
 venv/
 .venv/
+
+
+# Tensorboard
+runs/
+events.out.tfevents.*
+
+# HuggingFace cache
+.cache/
+
+# Evaluation outputs
+vla_eval_results*/
+vla_eval_v*/
+
+# Large datasets/images
+Data_collection/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# demo/eval images
+Qwen3VL/qwen-vl-finetune/Demo/
+Qwen3VL/qwen-vl-finetune/vla_eval_action_prediction/

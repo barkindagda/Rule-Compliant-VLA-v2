@@ -51,6 +51,10 @@ class TrainingArguments(transformers.TrainingArguments):
     mm_projector_lr: Optional[float] = None
     vision_tower_lr: Optional[float] = None
 
+    # Evaluation controls (added so HfArgumentParser accepts launcher flags)
+    evaluation_strategy: str = field(default="no")
+    eval_steps: int = field(default=100)
+
     ## LoRA Config
     lora_enable: bool = field(default=False)
     lora_r: int = field(default=64)

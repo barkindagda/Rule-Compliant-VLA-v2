@@ -22,7 +22,7 @@ except ImportError:
 # ---------------- CONFIGURATION ----------------
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 BASE_MODEL = "Qwen/Qwen3-VL-2B-Instruct"
-CHECKPOINT = "./checkpoints/vla_pilot_run/checkpoint-2200" 
+CHECKPOINT = "./checkpoints/vla_action_prediction/checkpoint-2960" 
 
 # Target Data
 DATASET_JSON = "qwenvl/train/data_files/qwen_vla_dataset_docker.json"
